@@ -4,6 +4,10 @@ import { Education } from '../../domain/models/Education';
 import { WorkExperience } from '../../domain/models/WorkExperience';
 import { Resume } from '../../domain/models/Resume';
 
+import { PrismaClient } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
 export const addCandidate = async (candidateData: any) => {
     try {
         validateCandidateData(candidateData); // Validar los datos del candidato
@@ -62,4 +66,37 @@ export const findCandidateById = async (id: number): Promise<Candidate | null> =
         console.error('Error al buscar el candidato:', error);
         throw new Error('Error al recuperar el candidato');
     }
+};
+
+export const updateCandidateStage = async (candidateId: number, stepId: number) => {
+    // Buscar aplicaciones activas del candidato (asumiendo que existen)
+    const applications = await prisma.application.findMany({
+        where: { candidateId },
+        include: { position: true }
+    });
+
+    if (!applications || applications.length === 0) {
+        throw new Error('Candidate has no applications');
+    }
+
+    // Verificar si el paso existe y obtener su flowId
+    const step = await prisma.interviewStep.findUnique({ where: { id: stepId } });
+    if (!step) {
+        throw new Error('Invalid step ID');
+    }
+
+    // Encontrar la aplicación que corresponde al flow del nuevo paso
+    const applicationToUpdate = applications.find(app => app.position.interviewFlowId === step.interviewFlowId);
+
+    if (!applicationToUpdate) {
+        throw new Error('No active application found for this stage flow');
+    }
+
+    // Actualizar la aplicación
+    const updatedApplication = await prisma.application.update({
+        where: { id: applicationToUpdate.id },
+        data: { currentInterviewStep: stepId }
+    });
+
+    return updatedApplication;
 };
